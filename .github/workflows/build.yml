@@ -1,0 +1,94 @@
+name: Compilar Ikemen GO com mouse
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Baixar este repositorio (patch)
+        uses: actions/checkout@v4
+        with:
+          path: mod
+
+      - name: Baixar o Ikemen GO oficial (mesmo commit do seu exe)
+        uses: actions/checkout@v4
+        with:
+          repository: ikemen-engine/Ikemen-GO
+          ref: 81c6da71d689625e20db79586815b695da00dd6d
+          path: ikemen
+
+      - name: Aplicar o patch de mouse
+        shell: bash
+        run: cp -r mod/patch/. ikemen/
+
+      - name: Ajustar build.sh para UCRT64
+        shell: bash
+        run: sed -i 's#/mingw64#/ucrt64#g' ikemen/build/build.sh
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.20.x'
+          cache: false
+
+      - name: Setup MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          path-type: inherit
+          install: >-
+            git
+            make
+            diffutils
+            mingw-w64-ucrt-x86_64-pkg-config
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-bzip2
+            mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-tools
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-libxmp
+
+      - name: Vulkan SDK
+        uses: humbletim/setup-vulkan-sdk@v1.2.1
+        with:
+          vulkan-query-version: 1.4.304.1
+          vulkan-components: Vulkan-Headers, Vulkan-Loader
+          vulkan-use-cache: true
+
+      - name: Compilar
+        shell: 'msys2 {0}'
+        working-directory: ikemen
+        env:
+          BUILD_FFMPEG: "yes"
+          GOOS: windows
+          GOARCH: amd64
+          CGO_ENABLED: "1"
+          GOEXPERIMENT: "arenas"
+        run: |
+          go env -w GO111MODULE=on
+          go mod download
+          ./build/build.sh Win64
+
+      - name: Montar pacote
+        shell: bash
+        run: |
+          echo "Arquivos gerados:"
+          ls -la ikemen | head -50
+          EXE="$(find ikemen -maxdepth 2 -type f -name 'Ikemen_GO*.exe' | head -1)"
+          echo "Exe encontrado: $EXE"
+          test -n "$EXE"
+          mkdir -p out/external/script
+          cp "$EXE" out/Ikemen_GO.exe
+          if [ -d ikemen/lib ]; then cp -r ikemen/lib out/lib; fi
+          cp ikemen/external/script/start.lua out/external/script/
+          echo "Conteudo do pacote:"
+          find out -type f | head -50
+
+      - name: Publicar resultado
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ikemen_GO-com-mouse
+          path: out/
