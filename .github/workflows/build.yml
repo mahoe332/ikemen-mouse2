@@ -83,7 +83,7 @@ jobs:
           mkdir -p out/external/script
           cp "$EXE" out/Ikemen_GO.exe
           if [ -d ikemen/lib ]; then cp -r ikemen/lib out/lib; fi
-          cp ikemen/external/script/start.lua out/external/script/
+          cp ikemen/external/script/start.lua ikemen/external/script/main.lua out/external/script/
           echo "Conteudo do pacote:"
           find out -type f | head -50
 
