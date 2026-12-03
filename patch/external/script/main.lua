@@ -1188,7 +1188,7 @@ main.ugrid = {
 	spacing = 1,     -- espaco entre slots (px)
 	hdr = 9,         -- altura do cabecalho "UNIVERSO n" (px)
 	gap = 5,         -- espaco entre universos (px)
-	pos = {4, 4},    -- canto superior esquerdo da grelha
+	pos = {8, 20},   -- canto superior esquerdo da grelha
 	margin = 4,      -- margem para manter o cursor visivel ao rolar
 	wheelstep = 30,  -- px rolados por "clique" da roda
 	title = 'UNIVERSO %d', -- nomes: troque por uma lista, ex.: {'NARUTO', 'ONE PIECE', ...}
@@ -1203,6 +1203,11 @@ if main.ugrid.enabled then
 	si.cell.spacing = {u.spacing, u.spacing}
 	si.pos = {u.pos[1], u.pos[2]}
 	si.portrait.scale = {u.cell / 27, u.cell / 27}
+	-- Reduz tambem os sprites das celulas; alterar apenas cell.size nao reduz a arte.
+	local cellScale = u.cell / 27
+	si.cell.bg.scale = {cellScale, cellScale}
+	si.cell.random.scale = {cellScale, cellScale}
+	if si.cell.slot ~= nil then si.cell.slot.scale = {cellScale, cellScale} end
 	si.p1.face.offset = {u.face[1], u.face[2]}
 	si.p1.name.offset = {u.name[1], u.name[2]}
 end
