@@ -1,6 +1,8 @@
 name: Compilar Ikemen GO com mouse
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
