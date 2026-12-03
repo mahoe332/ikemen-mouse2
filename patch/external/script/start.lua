@@ -1593,6 +1593,17 @@ function start.f_slotSelected(cell, side, cmd, player, x, y)
 	return (main.f_btnPalNo(cmd) > 0 or start.mouseConfirm == true) and (not t_reservedChars[side][start.t_grid[y + 1][x + 1].char_ref] or start.t_grid[start.c[player].selY + 1][start.c[player].selX + 1].char == 'randomselect'),false
 end
 
+-- UGRID: layout em universos (ver main.ugrid em main.lua)
+start.ugrid = {scroll = 0, target = 0, applied = 0, lastY = nil}
+function start.f_ugridOn()
+	return main.ugrid ~= nil and main.ugrid.enabled == true
+end
+function start.f_ugridExtraY(row)
+	if not start.f_ugridOn() then return 0 end
+	local u = main.ugrid
+	return u.hdr + math.floor((row - 1) / u.rows) * (u.hdr + u.gap)
+end
+
 --generate start.t_grid table, assign row and cell to main.t_selChars
 local cnt = motif.select_info.columns + 1
 local row = 1
@@ -1609,8 +1620,9 @@ for i = 1, motif.select_info.rows * motif.select_info.columns do
 	local cell_offset = getCellOffset(col - 1, row - 1)
 	start.t_grid[row][col] = {
 		x = (col - 1) * (motif.select_info.cell.size[1] + cell_spacing[1]) + cell_offset[1],
-		y = (row - 1) * (motif.select_info.cell.size[2] + cell_spacing[2]) + cell_offset[2]
+		y = (row - 1) * (motif.select_info.cell.size[2] + cell_spacing[2]) + cell_offset[2] + start.f_ugridExtraY(row)
 	}
+	start.t_grid[row][col].by = start.t_grid[row][col].y
 	if start.f_selGrid(i).char ~= nil then
 		start.t_grid[row][col].char = start.f_selGrid(i).char
 		start.t_grid[row][col].char_ref = start.f_selGrid(i).char_ref
@@ -1626,6 +1638,65 @@ for i = 1, motif.select_info.rows * motif.select_info.columns do
 	end
 end
 if gameOption('Debug.DumpLuaTables') then main.f_printTable(start.t_grid, 'debug/t_grid.txt') end
+
+-- UGRID: rolagem (roda do mouse / teclado), cabecalhos e reposicionamento das celulas
+function start.f_ugridUpdate()
+	if not start.f_ugridOn() then return end
+	local u, S = main.ugrid, start.ugrid
+	local H = motif.info.localcoord[2]
+	local last = start.t_grid[#start.t_grid][1]
+	local maxScroll = math.max(0, last.by + u.cell + u.margin - H)
+	local m = start.mouse
+	if m ~= nil and m.wheel ~= nil and m.wheel ~= 0 then
+		S.target = S.target - m.wheel * u.wheelstep
+	end
+	-- mantem o cursor do P1 visivel quando ele muda de linha
+	local c = start.c ~= nil and start.c[1] or nil
+	if c ~= nil and c.selY ~= nil and c.selY ~= S.lastY and start.t_grid[c.selY + 1] ~= nil then
+		S.lastY = c.selY
+		local by = start.t_grid[c.selY + 1][1].by
+		if by - S.target < u.margin then
+			S.target = by - u.margin
+		elseif by + u.cell - S.target > H - u.margin then
+			S.target = by + u.cell - (H - u.margin)
+		end
+	end
+	S.target = math.max(0, math.min(maxScroll, S.target))
+	local d = S.target - S.scroll
+	if math.abs(d) < 0.5 then S.scroll = S.target else S.scroll = S.scroll + d * 0.3 end
+	if S.scroll ~= S.applied then
+		S.applied = S.scroll
+		local sc = math.floor(S.scroll + 0.5)
+		for r = 1, #start.t_grid do
+			for cc = 1, #start.t_grid[r] do
+				start.t_grid[r][cc].y = start.t_grid[r][cc].by - sc
+			end
+		end
+		start.needUpdateDrawList = true
+		for _, cd in pairs(cursorActive) do cd.snap = true end
+	end
+	-- cabecalhos
+	local spr = motif.select_info.title and motif.select_info.title.TextSpriteData
+	if spr ~= nil then
+		local stride = u.hdr + u.gap + u.rows * (u.cell + u.spacing) - u.spacing
+		local sc = math.floor(S.scroll + 0.5)
+		for i = 0, u.unis - 1 do
+			local y = motif.select_info.pos[2] + i * (stride + 0) - sc + u.hdr - 2
+			if y > -u.hdr and y < H + u.hdr then
+				local name
+				if type(u.title) == 'table' then name = u.title[i + 1] or ('UNIVERSO ' .. (i + 1)) else name = string.format(u.title, i + 1) end
+				textImgReset(spr)
+				textImgSetText(spr, name)
+				textImgSetScale(spr, 0.7, 0.7)
+				textImgSetAlign(spr, 1)
+				textImgSetPos(spr, motif.select_info.pos[1], y)
+				textImgDraw(spr)
+			end
+		end
+		textImgReset(spr)
+		textImgSetAlign(spr, 0) -- alinhamento padrao do titulo (centro)
+	end
+end
 
 local function updateCommon(common, add)
 	for k, values in pairs(common) do
@@ -2749,6 +2820,7 @@ function start.f_selectScreen()
 			local nx, ny, inside, left, right, wheel, click, rclick = getMouse()
 			start.mouse = {nx = nx, ny = ny, inside = inside, left = left, right = right, wheel = wheel, click = click, rclick = rclick}
 		end
+		start.f_ugridUpdate()
 		--team and select menu
 		if blinkCount < motif.select_info.p2.cursor.switchtime then
 			blinkCount = blinkCount + 1
@@ -3565,6 +3637,7 @@ function start.f_selectMenu(side, cmd, player, member, selectState)
 							sndPlay(motif.Snd, start.f_getCursorData(player).cursor.move.snd[1], start.f_getCursorData(player).cursor.move.snd[2])
 						end
 						start.c[player].selX, start.c[player].selY = hx, hy
+						start.ugrid.lastY = hy
 						start.mouseConfirm = start.mouse.click
 					end
 				end
