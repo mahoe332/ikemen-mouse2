@@ -2730,6 +2730,16 @@ function start.f_selectScreen()
 	if (not main.selectMenu[1] and not main.selectMenu[2]) or selScreenEnd then
 		return true
 	end
+	-- Reaplica o layout no momento de abrir a selecao, evitando que o screenpack
+	-- ou outro modulo volte a centrar a grelha depois do carregamento do motif.
+	if start.f_ugridOn() then
+		local u = main.ugrid
+		motif.select_info.pos = {u.pos[1], u.pos[2]}
+		motif.select_info.columns = u.cols
+		motif.select_info.rows = u.unis * u.rows
+		motif.select_info.cell.size = {u.cell, u.cell}
+		motif.select_info.cell.spacing = {u.spacing, u.spacing}
+	end
 	bgReset(motif.selectbgdef.BGDef)
 	fadeInInit(motif.select_info.fadein.FadeData)
 	local fadeOutStarted = false
